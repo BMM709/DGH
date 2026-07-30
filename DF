@@ -1,0 +1,573 @@
+-- สคริปต์สารพัดประโยชน์ V1 (แท็บที่ 1 อัปเกรดจัดเต็ม ทำได้ทุกอย่าง + รองรับมือถือ)
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "สคริปต์สารพัดประโยชน์ V1",
+   LoadingTitle = "กำลังโหลด สคริปต์สารพัดประโยชน์ V1...",
+   LoadingSubtitle = "by Assistant",
+   ConfigurationSaving = {
+      Enabled = true,
+      FolderName = "RayfieldScripts",
+      FileName = "MultiPurposeHubConfig"
+   },
+   Discord = {
+      Enabled = false,
+      Invite = "noinvite",
+      RememberJoins = true
+   },
+   KeySystem = false,
+})
+
+-- ==========================================
+-- แท็บที่ 1: หน้าหลัก (รวมฟังก์ชันตัวละคร, จัดการผู้เล่น, และระบบเซิร์ฟเวอร์)
+-- ==========================================
+local MainTab = Window:CreateTab("หน้าหลัก", 4483362458)
+
+local MainSection = MainTab:CreateSection("ฟังก์ชันตัวละครขั้นเทพ")
+
+-- ฟังก์ชันล่องหน
+MainTab:CreateToggle({
+   Name = "ล่องหน (Invisibility)",
+   CurrentValue = false,
+   Flag = "InvisibilityToggle",
+   Callback = function(Value)
+      local player = game.Players.LocalPlayer
+      local character = player.Character
+      
+      if character then
+         for _, v in ipairs(character:GetDescendants()) do
+            if v:IsA("BasePart") or v:IsA("Decal") then
+               if v.Name ~= "HumanoidRootPart" then
+                  v.Transparency = Value and 1 or 0
+               end
+            end
+         end
+         
+         local humanoid = character:FindFirstChildOfClass("Humanoid")
+         if humanoid then
+            humanoid.DisplayDistanceType = Value and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer
+         end
+      end
+   end,
+})
+
+-- ฟังก์ชันเดินทะลุกำแพง (Noclip)
+local noclipEnabled = false
+MainTab:CreateToggle({
+   Name = "เดินทะลุกำแพง (Noclip)",
+   CurrentValue = false,
+   Flag = "NoclipToggle",
+   Callback = function(Value)
+      noclipEnabled = Value
+   end,
+})
+
+-- ฟังก์ชันปรับความเร็วเดิน (WalkSpeed ถึง 300%)
+MainTab:CreateSlider({
+   Name = "ความเร็วเดิน (WalkSpeed)",
+   Range = {16, 300},
+   Increment = 1,
+   CurrentValue = 16,
+   Flag = "WalkSpeedSlider",
+   Callback = function(Value)
+      local player = game.Players.LocalPlayer
+      if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then
+         player.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = Value
+      end
+   end,
+})
+
+-- ฟังก์ชันปรับความสูงกระโดด (JumpPower)
+MainTab:CreateSlider({
+   Name = "ความสูงกระโดด (JumpPower)",
+   Range = {50, 300},
+   Increment = 5,
+   CurrentValue = 50,
+   Flag = "JumpPowerSlider",
+   Callback = function(Value)
+      local player = game.Players.LocalPlayer
+      if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then
+         local hum = player.Character:FindFirstChildOfClass("Humanoid")
+         hum.UseJumpPower = true
+         hum.JumpPower = Value
+      end
+   end,
+})
+
+-- ฟังก์ชันมองเห็นในที่มืด (Fullbright)
+MainTab:CreateToggle({
+   Name = "มองเห็นในที่มืด (Fullbright / เปิดไฟสว่าง)",
+   CurrentValue = false,
+   Flag = "FullbrightToggle",
+   Callback = function(Value)
+      if Value then
+         game.Lighting.Ambient = Color3.new(1, 1, 1)
+         game.Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+         game.Lighting.Brightness = 2
+      else
+         game.Lighting.Ambient = Color3.new(0, 0, 0)
+         game.Lighting.OutdoorAmbient = Color3.new(0.5, 0.5, 0.5)
+         game.Lighting.Brightness = 1
+      end
+   end,
+})
+
+-- ฟังก์ชันกระโดดไม่จำกัด + บินขึ้นอัตโนมัติ
+local infiniteJumpEnabled = false
+MainTab:CreateToggle({
+   Name = "กระโดดไม่จำกัดกลางอากาศ",
+   CurrentValue = false,
+   Flag = "InfiniteJumpToggle",
+   Callback = function(Value)
+      infiniteJumpEnabled = Value
+   end,
+})
+
+game:GetService("UserInputService").JumpRequest:Connect(function()
+   if infiniteJumpEnabled then
+      local player = game.Players.LocalPlayer
+      local char = player.Character
+      if char and char:FindFirstChildOfClass("Humanoid") then
+         local hum = char:FindFirstChildOfClass("Humanoid")
+         hum:ChangeState(Enum.HumanoidStateType.Jumping)
+         local hrp = char:FindFirstChild("HumanoidRootPart")
+         if hrp then
+            hrp.Velocity = Vector3.new(hrp.Velocity.X, 50, hrp.Velocity.Z)
+         end
+      end
+   end
+end)
+
+-- ตัวแปรระบบบิน
+local flying = false
+local flySpeed = 50
+
+local function toggleFly(state)
+   flying = state
+   local player = game.Players.LocalPlayer
+   local char = player.Character
+   if not char then return end
+   local hrp = char:FindFirstChild("HumanoidRootPart")
+   local hum = char:FindFirstChildOfClass("Humanoid")
+   if not hrp or not hum then return end
+   
+   if flying then
+      hum.PlatformStand = true
+      local bg = Instance.new("BodyGyro", hrp)
+      bg.Name = "RayfieldFlyGyro"
+      bg.P = 9e4
+      bg.MaxTorque = Vector3.new(9e4, 9e4, 9e4)
+      bg.CFrame = hrp.CFrame
+      
+      local bv = Instance.new("BodyVelocity", hrp)
+      bv.Name = "RayfieldFlyVelocity"
+      bv.Velocity = Vector3.new(0, 0, 0)
+      bv.MaxForce = Vector3.new(9e4, 9e4, 9e4)
+      
+      task.spawn(function()
+         local connection
+         connection = game:GetService("RunService").RenderStepped:Connect(function()
+            if not flying or not char or not hrp.Parent then
+               if bg then bg:Destroy() end
+               if bv then bv:Destroy() end
+               if hum then hum.PlatformStand = false end
+               if connection then connection:Disconnect() end
+               return
+            end
+            
+            local cam = workspace.CurrentCamera
+            bg.CFrame = cam.CFrame
+            
+            local moveDir = hum.MoveDirection
+            if moveDir.Magnitude > 0 then
+               local camCFrame = cam.CFrame
+               local relativeDir = camCFrame:VectorToObjectSpace(moveDir)
+               bv.Velocity = (camCFrame.LookVector * -relativeDir.Z + camCFrame.RightVector * relativeDir.X) * flySpeed
+            else
+               bv.Velocity = Vector3.new(0, 0.1, 0)
+            end
+         end)
+      end)
+   else
+      hum.PlatformStand = false
+      if hrp:FindFirstChild("RayfieldFlyGyro") then hrp.RayfieldFlyGyro:Destroy() end
+      if hrp:FindFirstChild("RayfieldFlyVelocity") then hrp.RayfieldFlyVelocity:Destroy() end
+   end
+end
+
+MainTab:CreateToggle({
+   Name = "บินอิสระ (Smooth Fly)",
+   CurrentValue = false,
+   Flag = "FlyToggle",
+   Callback = function(Value)
+      toggleFly(Value)
+   end,
+})
+
+MainTab:CreateSlider({
+   Name = "ความเร็วในการบิน",
+   Range = {10, 200},
+   Increment = 5,
+   CurrentValue = 50,
+   Flag = "FlySpeedSlider",
+   Callback = function(Value)
+      flySpeed = Value
+   end,
+})
+
+-- หมวดหมู่จัดการผู้เล่นอื่น
+local TargetSection = MainTab:CreateSection("จัดการผู้เล่นอื่น & ดีดตัว")
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local playerList = {}
+
+for _, p in ipairs(Players:GetPlayers()) do
+   if p ~= LocalPlayer then
+      table.insert(playerList, p.Name)
+   end
+end
+
+Players.PlayerAdded:Connect(function(p)
+   if p ~= LocalPlayer then
+      table.insert(playerList, p.Name)
+   end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+   for i, v in ipairs(playerList) do
+      if v == p.Name then
+         table.remove(playerList, i)
+      end
+   end
+end)
+
+local selectedPlayer = nil
+
+local PlayerDropdown = MainTab:CreateDropdown({
+   Name = "เลือกผู้เล่นเป้าหมาย",
+   Options = playerList,
+   CurrentOption = "",
+   Flag = "SelectedPlayer",
+   Callback = function(Option)
+      selectedPlayer = Option
+   end,
+})
+
+MainTab:CreateButton({
+   Name = "รีเฟรชรายชื่อผู้เล่น",
+   Callback = function()
+      table.clear(playerList)
+      for _, p in ipairs(Players:GetPlayers()) do
+         if p ~= LocalPlayer then
+            table.insert(playerList, p.Name)
+         end
+      end
+      PlayerDropdown:Refresh(playerList)
+   end,
+})
+
+MainTab:CreateButton({
+   Name = "ดึงผู้เล่นที่เลือกมาหา (Bring Player)",
+   Callback = function()
+      if selectedPlayer then
+         local target = Players:FindFirstChild(selectedPlayer)
+         if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+               local targetHRP = target.Character.HumanoidRootPart
+               local myHRP = LocalPlayer.Character.HumanoidRootPart
+               task.spawn(function()
+                  for i = 1, 10 do
+                     if targetHRP and myHRP then
+                        targetHRP.CFrame = myHRP.CFrame * CFrame.new(0, 0, -3)
+                     end
+                     task.wait(0.03)
+                  end
+               end)
+            end
+         end
+      end
+   end,
+})
+
+MainTab:CreateButton({
+   Name = "วาบไปหาผู้เล่นที่เลือก (Teleport to Player)",
+   Callback = function()
+      if selectedPlayer then
+         local target = Players:FindFirstChild(selectedPlayer)
+         if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+               LocalPlayer.Character.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 3)
+            end
+         end
+      end
+   end,
+})
+
+MainTab:CreateButton({
+   Name = "ดีดผู้เล่นที่เลือก (Fling / หมุนวนกลางตัว)",
+   Callback = function()
+      if selectedPlayer then
+         local target = Players:FindFirstChild(selectedPlayer)
+         if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local targetHrp = target.Character.HumanoidRootPart
+            
+            if hrp and hum and targetHrp then
+               task.spawn(function()
+                  hum.PlatformStand = true
+                  local startTime = tick()
+                  local connection
+                  connection = game:GetService("RunService").Heartbeat:Connect(function()
+                     if not target.Character or not target.Character:FindFirstChild("HumanoidRootPart") or (tick() - startTime > 1.2) or not hrp.Parent then
+                        if connection then connection:Disconnect() end
+                        if hum then hum.PlatformStand = false end
+                        if hrp then hrp.Velocity = Vector3.new(0, 0, 0) end
+                        return
+                     end
+                     targetHrp.Velocity = Vector3.new(0, 15000, 0)
+                     hrp.CFrame = targetHrp.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50))
+                     hrp.Velocity = Vector3.new(50000, 50000, 50000)
+                  end)
+               end)
+            end
+         end
+      end
+   end,
+})
+
+-- หมวดหมู่จัดการเซิร์ฟเวอร์
+local ServerSection = MainTab:CreateSection("ระบบเซิร์ฟเวอร์")
+
+MainTab:CreateButton({
+   Name = "รีจอยส์เซิร์ฟเวอร์เดิม (Rejoin Server)",
+   Callback = function()
+      game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
+   end,
+})
+
+MainTab:CreateButton({
+   Name = "ย้ายเซิร์ฟเวอร์หาห้องใหม่ (Server Hop)",
+   Callback = function()
+      local ts = game:GetService("TeleportService")
+      local http = game:GetService("HttpService")
+      local servers = http:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/"..game.PlaceId.."/servers/Public?sortOrder=Asc&limit=100"))
+      for _, server in ipairs(servers.data) do
+         if server.playing < server.maxPlayers and server.id ~= game.JobId then
+            ts:TeleportToPlaceInstance(game.PlaceId, server.id, LocalPlayer)
+            break
+         end
+      end
+   end,
+})
+
+-- ==========================================
+-- แท็บที่ 2: ระบบช่วยเล่น (Aimbot & Hitbox Expander)
+-- ==========================================
+local CombatTab = Window:CreateTab("ระบบช่วยเล่น", 4483362458)
+
+local CombatSec1 = CombatTab:CreateSection("ขยาย Hitbox (ยิงอากาศโดนหัว)")
+
+local hitboxEnabled = false
+local hitboxSize = 5
+
+CombatTab:CreateToggle({
+   Name = "เปิด/ปิด ขยาย Hitbox หัว (Hitbox Expander)",
+   CurrentValue = false,
+   Flag = "HitboxToggle",
+   Callback = function(Value)
+      hitboxEnabled = Value
+   end,
+})
+
+CombatTab:CreateSlider({
+   Name = "ขนาด Hitbox (ยิ่งมาก ยิ่งยิงโดนง่าย)",
+   Range = {2, 25},
+   Increment = 1,
+   CurrentValue = 5,
+   Flag = "HitboxSizeSlider",
+   Callback = function(Value)
+      hitboxSize = Value
+   end,
+})
+
+local CombatSec2 = CombatTab:CreateSection("ระบบล็อกหัว (Aimbot 100%)")
+
+local aimbotEnabled = false
+local aimbotPercent = 100
+
+CombatTab:CreateToggle({
+   Name = "ล็อกหัวออโต้ (Head Lock / Aimbot)",
+   CurrentValue = false,
+   Flag = "AimbotToggle",
+   Callback = function(Value)
+      aimbotEnabled = Value
+   end,
+})
+
+CombatTab:CreateSlider({
+   Name = "ความแรงล็อกหัว (ปรับได้ถึง 100%)",
+   Range = {10, 100},
+   Increment = 1,
+   CurrentValue = 100,
+   Flag = "AimbotPercentSlider",
+   Callback = function(Value)
+      aimbotPercent = Value
+   end,
+})
+
+-- ==========================================
+-- แท็บที่ 3: มองทะลุ (ESP) & มุมมอง (POV)
+-- ==========================================
+local ESPTab = Window:CreateTab("มองทะลุ & มุมมอง", 4483362458)
+
+local ESPSec = ESPTab:CreateSection("ตั้งค่าระบบ ESP (เรืองแสงสีขาว)")
+
+local espHighlightEnabled = false
+
+ESPTab:CreateToggle({
+   Name = "ESP เรืองแสงตัวละคร (Chams / Highlight)",
+   CurrentValue = false,
+   Flag = "HighlightToggle",
+   Callback = function(Value)
+      espHighlightEnabled = Value
+      for _, p in ipairs(Players:GetPlayers()) do
+         if p ~= LocalPlayer and p.Character then
+            local hl = p.Character:FindFirstChild("RayfieldHighlight")
+            if hl then
+               hl.Enabled = Value
+            end
+         end
+      end
+   end,
+})
+
+local POVSEC = ESPTab:CreateSection("ตั้งค่ามุมมองกล้อง (POV / FOV)")
+
+local Camera = workspace.CurrentCamera
+
+ESPTab:CreateSlider({
+   Name = "ปรับมุมมอง (POV / FOV)",
+   Range = {50, 120},
+   Increment = 1,
+   CurrentValue = 70,
+   Flag = "FOVSlider",
+   Callback = function(Value)
+      Camera.FieldOfView = Value
+   end,
+})
+
+local RunService = game:GetService("RunService")
+
+-- ฟังก์ชันจัดการ Highlight สำหรับผู้เล่นใหม่/เกิดใหม่
+Players.PlayerAdded:Connect(function(p)
+   p.CharacterAdded:Connect(function(char)
+      task.wait(1)
+      if not char:FindFirstChild("RayfieldHighlight") then
+         local hl = Instance.new("Highlight")
+         hl.Name = "RayfieldHighlight"
+         hl.FillColor = Color3.fromRGB(255, 255, 255)
+         hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+         hl.FillTransparency = 0.5
+         hl.OutlineTransparency = 0
+         hl.Enabled = espHighlightEnabled
+         hl.Parent = char
+      end
+   end)
+end)
+
+for _, p in ipairs(Players:GetPlayers()) do
+   if p ~= LocalPlayer then
+      p.CharacterAdded:Connect(function(char)
+         task.wait(1)
+         if not char:FindFirstChild("RayfieldHighlight") then
+            local hl = Instance.new("Highlight")
+            hl.Name = "RayfieldHighlight"
+            hl.FillColor = Color3.fromRGB(255, 255, 255)
+            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hl.FillTransparency = 0.5
+            hl.OutlineTransparency = 0
+            hl.Enabled = espHighlightEnabled
+            hl.Parent = char
+         end
+      end)
+   end
+end
+
+-- ลูปหลักสำหรับทำงาน Hitbox, Aimbot, Noclip และ Highlight ESP
+RunService.RenderStepped:Connect(function()
+   -- ระบบ Noclip เดินทะลุกำแพง
+   if noclipEnabled and LocalPlayer.Character then
+      for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+         if part:IsA("BasePart") then
+            part.CanCollide = false
+         end
+      end
+   end
+
+   -- ระบบขยาย Hitbox
+   for _, p in ipairs(Players:GetPlayers()) do
+      if p ~= LocalPlayer and p.Character then
+         local head = p.Character:FindFirstChild("Head")
+         local hum = p.Character:FindFirstChildOfClass("Humanoid")
+         if head and hum and hum.Health > 0 then
+            if hitboxEnabled then
+               head.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+               head.Transparency = 0.6
+               head.CanCollide = false
+            else
+               head.Size = Vector3.new(2, 1, 1)
+               head.Transparency = 0
+            end
+            
+            -- จัดการใส่ Highlight ESP อัตโนมัติ
+            local hl = p.Character:FindFirstChild("RayfieldHighlight")
+            if not hl then
+               hl = Instance.new("Highlight")
+               hl.Name = "RayfieldHighlight"
+               hl.FillColor = Color3.fromRGB(255, 255, 255)
+               hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+               hl.FillTransparency = 0.5
+               hl.OutlineTransparency = 0
+               hl.Parent = p.Character
+            end
+            hl.Enabled = espHighlightEnabled
+         end
+      end
+   end
+
+   -- ระบบล็อกหัว (Aimbot 100%)
+   if aimbotEnabled then
+      local closestPlayer = nil
+      local shortestDistance = math.huge
+      local mousePos = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+      
+      for _, p in ipairs(Players:GetPlayers()) do
+         if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("Head") and p.Character:FindFirstChildOfClass("Humanoid") and p.Character.Humanoid.Health > 0 then
+            local head = p.Character.Head
+            local pos, onScreen = Camera:WorldToViewportPoint(head.Position)
+            if onScreen then
+               local dist = (Vector2.new(pos.X, pos.Y) - mousePos).Magnitude
+               if dist < shortestDistance then
+                  shortestDistance = dist
+                  closestPlayer = p
+               end
+            end
+         end
+      end
+      
+      if closestPlayer and closestPlayer.Character and closestPlayer.Character:FindFirstChild("Head") then
+         local targetHead = closestPlayer.Character.Head
+         local targetCFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position)
+         if aimbotPercent >= 100 then
+            Camera.CFrame = targetCFrame
+         else
+            Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, aimbotPercent / 100)
+         end
+      end
+   end
+end)
+
+Rayfield:LoadConfiguration()
